@@ -88,6 +88,10 @@ def summaries_from_paths(site_root, index_root, paths):
     for path, path_date in paths:
         summary = summary_from_path(site_root, index_root, path, path_date)
         if summary is not None:
+            if summary.name and not summary.summary:
+                logger.warning(
+                    "Entry %s has no e-summary or p-summary.", summary.path
+                )
             yield summary
 
 

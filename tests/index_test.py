@@ -245,3 +245,52 @@ def test_index_main_outside_cwd_exits_nonzero(tmp_path, monkeypatch, caplog):
 
     assert excinfo.value.code == 1
     assert "must be inside current working directory" in caplog.text
+
+
+def test_index_main_warns_when_titled_entry_has_no_summary(
+    tmp_path, monkeypatch, caplog
+):
+    blog_dir = tmp_path / "blog"
+    no_summary = blog_dir / "2020" / "05" / "01" / "no-summary" / "index.html"
+    with_summary = blog_dir / "2020" / "05" / "02" / "with-summary" / "index.html"
+    untitled_note = blog_dir / "2020" / "05" / "03" / "note" / "index.html"
+    for p in (no_summary, with_summary, untitled_note):
+        p.parent.mkdir(parents=True)
+
+    no_summary.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<h1 class="p-name">No Summary</h1>'
+        '<div class="e-content"><p>Body</p></div></article>\n',
+        encoding="utf-8",
+    )
+    with_summary.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<h1 class="p-name">With Summary</h1>'
+        '<p class="p-summary">Short summary.</p>'
+        '<div class="e-content"><p>Body</p></div></article>\n',
+        encoding="utf-8",
+    )
+    untitled_note.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<p class="p-name p-content">Quick note</p></article>\n',
+        encoding="utf-8",
+    )
+
+    index_path = blog_dir / "index.html"
+    index_path.write_text(
+        "<!DOCTYPE html>\n<!--START INDEX-->\n<!--END INDEX-->\n",
+        encoding="utf-8",
+    )
+    (blog_dir / "index.html.jinja2").write_text(
+        "{% for e in entries %}{{ e.path }}\n{% endfor %}",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(indexed_dir="blog", index=None, template=None)
+    with caplog.at_level("WARNING"):
+        ssite.index.main(args)
+
+    assert "2020/05/01/no-summary/ has no e-summary or p-summary." in caplog.text
+    assert "2020/05/02/with-summary/" not in caplog.text
+    assert "2020/05/03/note/" not in caplog.text

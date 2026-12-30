@@ -44,8 +44,11 @@ ssite.
 `ssite index INDEXED_DIR` generates an index file for a collection of
 timestamped HTML documents (run from the site root directory).
 
-`ssite header SITE SITE_ROOT TEMPLATE_PATH CONTENT_PATH...` replaces the
-header before `<title>` while preserving or computing `<link rel="canonical">`.
+`ssite header [--git-changed] SITE SITE_ROOT TEMPLATE_PATH CONTENT_PATH...`
+replaces the header before `<title>` while preserving or computing
+`<link rel="canonical">`. `CONTENT_PATH` accepts HTML files or directories
+(walking `.html`/`.htm` files); pass `--git-changed` to update only files
+with uncommitted or untracked git changes.
 
 `ssite clean INPUT_PATH` removes `style`, `class`, `id`, `<span>`, and
 other messy markup from an HTML document.
