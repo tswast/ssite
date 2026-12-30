@@ -49,7 +49,7 @@ def main(args):
         with open(content_path, "r", encoding="utf-8") as in_file:
             content = in_file.read()
         content = remove_blocks(content, args.start_regex, args.end_regex)
-        with open(content_path, "w", encoding="utf-8") as out_file:
+        with open(content_path, "w", encoding="utf-8", newline="\n") as out_file:
             out_file.write(content)
 
 

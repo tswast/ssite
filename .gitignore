@@ -81,8 +81,10 @@ celerybeat-schedule
 .env
 
 # virtualenv
+.venv/
 venv/
 ENV/
+uv.lock
 
 # Spyder project settings
 .spyderproject

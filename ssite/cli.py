@@ -12,11 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from __future__ import print_function
+"""Command-line interface for maintaining static HTML sites."""
 
 import argparse
-import sys
+import logging
 
+import ssite
 from . import clean
 from . import header
 from . import index
@@ -29,9 +30,19 @@ def _module_help(module):
     return module.__doc__.split("\n")[0]
 
 
-def main():
+def main(argv=None):
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+
     parser = argparse.ArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(title="commands", dest="command")
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"%(prog)s {ssite.__version__}",
+    )
+    subparsers = parser.add_subparsers(
+        title="commands", dest="command", required=True
+    )
 
     index_parser = subparsers.add_parser("index", help=_module_help(index))
     index.add_cli_args(index_parser)
@@ -53,7 +64,7 @@ def main():
     )
     ssite.syndicate.cli.add_cli_args(syndicate_parser)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "clean":
         clean.main(args)
     elif args.command == "index":
@@ -66,6 +77,3 @@ def main():
         ssite.syndicate.cli.main(args)
     elif args.command == "beta_rmblock":
         rmblock.main(args)
-    else:
-        print('Got unknown command "{}".'.format(args.command), file=sys.stderr)
-        parser.print_help()

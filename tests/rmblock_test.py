@@ -20,23 +20,23 @@ from ssite import rmblock
 @pytest.mark.parametrize(
     "content,start_block,end_block,expected",
     [
-        ("No\nblocks\nhere\n", "\[START\]$", "\[END\]$", "No\nblocks\nhere\n"),
+        ("No\nblocks\nhere\n", r"\[START\]$", r"\[END\]$", "No\nblocks\nhere\n"),
         (
             "Some\nblock\n[START]\nwith hidden\ncontent\n[END]\nhere\n",
-            "\[START\]$",
-            "\[END\]$",
+            r"\[START\]$",
+            r"\[END\]$",
             "Some\nblock\nhere\n",
         ),
         (
             "Block\n [START]\nwith whitespace\ncontent\n [END]\nhere\n",
-            "\[START\]$",
-            "\[END\]$",
+            r"\[START\]$",
+            r"\[END\]$",
             "Block\nhere\n",
         ),
         (
             "More\n[START]\nhidden\n[END]\nblocks\n[START]\nin\n[END]\nhere\n",
-            "\[START\]$",
-            "\[END\]$",
+            r"\[START\]$",
+            r"\[END\]$",
             "More\nblocks\nhere\n",
         ),
     ],

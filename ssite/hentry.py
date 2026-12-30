@@ -21,9 +21,9 @@ indexes for www.timswast.com.
 
 import collections
 import logging
+from zoneinfo import ZoneInfo
 
 import dateutil.parser
-import pytz
 
 
 logger = logging.getLogger(__name__)
@@ -54,12 +54,12 @@ def extract_hentry(path, path_date, doc, default_timezone="America/Los_Angeles")
     # Getting just the first h-entry skips any inline replies.
     entry = doc.find(class_="h-entry")
     if not entry:
-        logger.warn(f"Skipping {path} because missing h-entry")
+        logger.warning(f"Skipping {path} because missing h-entry")
         return None
 
     title_elem = entry.find(class_="p-name")
     if not title_elem:
-        logger.warn(f"Skipping {path} because missing title")
+        logger.warning(f"Skipping {path} because missing title")
         return None
 
     title = None
@@ -69,23 +69,21 @@ def extract_hentry(path, path_date, doc, default_timezone="America/Los_Angeles")
     ):
         title = title_elem.string
 
-    # It there is a published element, parse the datetime from that, otherwise,
+    # If there is a published element, parse the datetime from that, otherwise,
     # use the datetime from the filepath.
     published_elem = entry.find(class_="dt-published")
     published = None
     if published_elem:
-        if published_elem.has_attr("datetime"):
-            published = dateutil.parser.parse(published_elem["datetime"])
-        else:
-            published = dateutil.parser.parse(published_elem.string)
+        raw_published = published_elem.get("datetime") or published_elem.get_text().strip()
+        if raw_published:
+            published = dateutil.parser.parse(raw_published)
 
     if published and published.date() != path_date.date():
-        logger.warn(f"Date in {path} doesn't match dt-published {published}")
+        logger.warning(f"Date in {path} doesn't match dt-published {published}")
 
-    if published and not published.tzinfo:
-        tz = pytz.timezone(default_timezone)
-        published = tz.localize(published)
     date = published or path_date
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=ZoneInfo(default_timezone))
 
     content = None
     content_elem = entry.find(class_="e-content")
@@ -97,7 +95,7 @@ def extract_hentry(path, path_date, doc, default_timezone="America/Los_Angeles")
             content = content_elem.string
 
     if content is None:
-        logger.warn(f"Skipping {path} because has no e-content or p-content")
+        logger.warning(f"Skipping {path} because has no e-content or p-content")
         return None
 
     summary = None

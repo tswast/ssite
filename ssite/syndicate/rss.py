@@ -38,9 +38,11 @@ def is_animated(im):
 def resize_static_image(im, resized_path, resize_to, is_pixel_art=True):
     resized_frame = im.resize(
         resize_to,
-        # Use Image.NEAREST for sharp pixel art images.
-        # Use Image.LANCZOS for high quality photo resizing.
-        resample=Image.NEAREST if is_pixel_art else Image.LANCZOS,
+        # Use Image.Resampling.NEAREST for sharp pixel art images.
+        # Use Image.Resampling.LANCZOS for high quality photo resizing.
+        resample=(
+            Image.Resampling.NEAREST if is_pixel_art else Image.Resampling.LANCZOS
+        ),
     )
     resized_frame.save(resized_path, optimize=True)
 
@@ -64,18 +66,19 @@ def resize_animation(original_path, resized_path, resize_to, is_pixel_art=True):
 
 
 def resize_image(original_path, resized_path, resize_width=600, is_pixel_art=True):
-    im = Image.open(original_path)
-    orig_w, orig_h = im.size
-    orig_aspect_ratio = orig_w / orig_h
-    resize_height = int(resize_width / orig_aspect_ratio)
-    resize_to = (resize_width, resize_height)
+    with Image.open(original_path) as im:
+        orig_w, orig_h = im.size
+        orig_aspect_ratio = orig_w / orig_h
+        resize_height = int(resize_width / orig_aspect_ratio)
+        resize_to = (resize_width, resize_height)
+        animated = is_animated(im)
+        if not animated:
+            resize_static_image(im, resized_path, resize_to, is_pixel_art=is_pixel_art)
 
-    if is_animated(im):
+    if animated:
         resize_animation(
             original_path, resized_path, resize_to, is_pixel_art=is_pixel_art
         )
-    else:
-        resize_static_image(im, resized_path, resize_to, is_pixel_art=is_pixel_art)
 
     return resize_to
 
@@ -135,16 +138,17 @@ def syndicate_images(soup, syndication_url, output_dir, site_root, content_path)
                 )
             else:
                 # Already resized, grab the image size.
-                im = Image.open(destination_resized)
-                width, height = im.size
+                with Image.open(destination_resized) as im:
+                    width, height = im.size
 
         else:
             # TODO: render SVGs?
             destination_resized = destination_original
 
-        img["src"] = "{}{}".format(
-            syndication_url, os.path.relpath(destination_resized, start=output_dir)
+        rel_resized = os.path.relpath(destination_resized, start=output_dir).replace(
+            os.sep, "/"
         )
+        img["src"] = f"{syndication_url}{rel_resized}"
         if height:
             img["height"] = str(height)
         if width:
@@ -171,7 +175,7 @@ def replace_urls_with_absolute(soup, prefix, root, content_path):
 def summary_from_path(
     site_root, index_root, path, path_date, syndication_url, output_dir
 ):
-    filepath = os.path.join(index_root, path)
+    filepath = os.path.join(index_root, *path.split("/"))
     with open(filepath, "r", encoding="utf-8") as fb:
         return extract_summary(
             site_root, index_root, filepath, path_date, fb, syndication_url, output_dir
@@ -181,11 +185,13 @@ def summary_from_path(
 def extract_summary(
     site_root, index_root, path, path_date, markup, syndication_url, output_dir
 ):
-    doc = bs4.BeautifulSoup(markup, "html5lib")
+    doc = bs4.BeautifulSoup(markup, "html.parser")
     replace_urls_with_absolute(doc, "/", site_root, path)
     syndicate_images(doc, syndication_url, output_dir, site_root, path)
-    relative_path = os.path.relpath(path, start=index_root)
-    relative_path = f"{os.path.dirname(relative_path)}/"
+    relative_dir = os.path.dirname(os.path.relpath(path, start=index_root)).replace(
+        os.sep, "/"
+    )
+    relative_path = f"{relative_dir}/" if relative_dir else ""
     return ssite.hentry.extract_hentry(relative_path, path_date, doc)
 
 
@@ -201,7 +207,6 @@ def summaries_from_paths(site_root, index_root, paths, syndication_url, output_d
 def main(args):
     indexed_dir = args.indexed_dir
     output_dir = args.output_dir
-    site_url = args.site_url
     syndication_url = args.syndication_url
     template_path = args.template
     xml_path = os.path.join(output_dir, "blog.xml")
@@ -219,11 +224,11 @@ def main(args):
         )
     ]
 
-    # Sort the entries by date.
+    # Sort the entries by date, tie-breaking by path for deterministic order.
     # I reverse it because I want most-recent posts to appear first.
-    entries.sort(key=lambda entry: entry.published, reverse=True)
+    entries.sort(key=lambda entry: (entry.published, entry.path), reverse=True)
 
-    with open(xml_path, "wt", encoding="utf-8") as xml_file:
+    with open(xml_path, "wt", encoding="utf-8", newline="\n") as xml_file:
         new_content = jinja_template.render(entries=entries) + "\n"
         xml_file.write(new_content)
 

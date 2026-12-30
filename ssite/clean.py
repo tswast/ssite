@@ -21,8 +21,6 @@ Use this to clean up exported HTML from Google Docs to keep the markup as
 simple as if it were hand-written.
 """
 
-from __future__ import print_function
-
 import argparse
 import re
 import textwrap
@@ -132,7 +130,7 @@ def cleanhtml(input_, output=None):
         print(html_clean)
         return
 
-    with open(output, "w", encoding="utf-8") as f:
+    with open(output, "w", encoding="utf-8", newline="\n") as f:
         f.write(html_clean)
 
 

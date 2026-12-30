@@ -22,16 +22,35 @@ import ssite.blog
 
 def test_flatten_dir():
     test_dir = os.path.dirname(os.path.abspath(__file__))
-    filepaths = tuple(
-        sorted(ssite.blog.flatten_dir(os.path.join(test_dir, "data", "testblog")))
-    )
-    assert filepaths == (
+    testblog = os.path.join(test_dir, "data", "testblog")
+    expected_walk_order = (
+        "2012/index.html",
         "2012/01/01/index.html",
         "2012/01/01/other.html",
         "2012/04/30/index.html",
-        "2012/index.html",
         "2013/12/31/index.html",
     )
+    assert tuple(ssite.blog.flatten_dir(testblog)) == expected_walk_order
+    assert tuple(ssite.blog.flatten_dir(testblog + os.sep)) == expected_walk_order
+    assert tuple(ssite.blog.flatten_dir(testblog + "/")) == expected_walk_order
+
+
+def test_blogfiles():
+    paths = [
+        "2012/01/01/index.html",
+        "2012/01/01/hello/index.html",
+        "2012/01/01/hello/other.html",
+        "2023/05/09/nested/post/index.html",
+        "about/index.html",
+    ]
+    assert list(ssite.blog.blogfiles(paths)) == [
+        ssite.blog.BlogPath(
+            "2012/01/01/hello/index.html", datetime.datetime(2012, 1, 1)
+        ),
+        ssite.blog.BlogPath(
+            "2023/05/09/nested/post/index.html", datetime.datetime(2023, 5, 9)
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -70,6 +89,20 @@ def test_flatten_dir():
             "/my/site/",
             "/my/site/blog/entry/",
             "/blog/entry/image.png",
+            "https://example.com/blog/entry/image.png",
+        ),
+        (
+            "https://example.com/",
+            "/my/site/",
+            "/my/site/index.html",
+            "./",
+            "https://example.com/",
+        ),
+        (
+            "https://example.com",
+            "/my/site/",
+            "/my/site/blog/entry/",
+            "image.png",
             "https://example.com/blog/entry/image.png",
         ),
     ],
