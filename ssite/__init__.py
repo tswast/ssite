@@ -12,6 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from pkg_resources import get_distribution
+from importlib.metadata import PackageNotFoundError, version
 
-__version__ = get_distribution("ssite").version
+try:
+    __version__ = version("ssite")
+except PackageNotFoundError:
+    __version__ = "0.0.0.dev0"

@@ -21,20 +21,19 @@ import datetime
 import logging
 import os
 import os.path
-import re
 import shutil
+from zoneinfo import ZoneInfo
 
 import bs4
 import dateutil.parser
 import jinja2
-import pytz
 
 
 logger = logging.getLogger(__name__)
 
 
 def render_note(template, note, published, pixelart_filename=None):
-    soup = bs4.BeautifulSoup(note, "html5lib")
+    soup = bs4.BeautifulSoup(note, "html.parser")
     return template.render(
         note=note,
         note_text=soup.text,
@@ -75,7 +74,7 @@ def add_note(template_path, note, published, pixelart_path=None, blog_dir="."):
         content = render_note(
             note_template, note, published, pixelart_filename=pixelart_filename
         )
-        with open(note_path, "w", encoding="utf-8") as out_file:
+        with open(note_path, "w", encoding="utf-8", newline="\n") as out_file:
             out_file.write(content)
     except Exception:
         # We failed to add the note, so remove the directory so that we can try
@@ -85,17 +84,13 @@ def add_note(template_path, note, published, pixelart_path=None, blog_dir="."):
 
 
 def main(args):
+    tz = ZoneInfo(args.published_timezone)
     if args.published_date:
         published = dateutil.parser.parse(args.published_date)
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=tz)
     else:
-        published = datetime.datetime.now()
-        # No need for microsecond-level precision.
-        published = published.replace(microsecond=0)
-
-    # Use specified timezone if no timezone is specified.
-    if not published.tzinfo:
-        tz = pytz.timezone(args.published_timezone)
-        published = tz.localize(published)
+        published = datetime.datetime.now(tz).replace(microsecond=0)
 
     add_note(
         args.template_path,

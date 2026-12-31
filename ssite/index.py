@@ -26,13 +26,11 @@ text. The title element of the HTML document is used as the the title of the
 post.
 """
 
-from __future__ import print_function
-
-import collections
-import datetime
+import logging
 import os
 import os.path
-import re
+from pathlib import Path
+import sys
 
 import bs4
 import jinja2
@@ -41,40 +39,48 @@ import ssite.blog
 import ssite.hentry
 
 
+logger = logging.getLogger(__name__)
+
+
 def replace_urls_with_absolute(soup, prefix, root, content_path):
     for link in soup.find_all("a"):
-        link["href"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, link["href"]
-        )
+        if link.has_attr("href"):
+            link["href"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, link["href"]
+            )
 
     for img in soup.find_all("img"):
-        img["src"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, img["src"]
-        )
+        if img.has_attr("src"):
+            img["src"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, img["src"]
+            )
 
     # Video embeds.
     for source in soup.find_all("source"):
-        source["src"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, source["src"]
-        )
+        if source.has_attr("src"):
+            source["src"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, source["src"]
+            )
     for video in soup.find_all("video"):
-        video["poster"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, video["poster"]
-        )
-    return str(soup)
+        if video.has_attr("poster"):
+            video["poster"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, video["poster"]
+            )
 
 
 def summary_from_path(site_root, index_root, path, path_date):
-    filepath = os.path.join(index_root, path)
+    filepath = os.path.join(index_root, *path.split("/"))
     with open(filepath, "r", encoding="utf-8") as fb:
         return extract_summary(site_root, index_root, filepath, path_date, fb)
 
 
 def extract_summary(site_root, index_root, path, path_date, markup):
-    doc = bs4.BeautifulSoup(markup, "html5lib")
+    doc = bs4.BeautifulSoup(markup, "html.parser")
     replace_urls_with_absolute(doc, "/", site_root, path)
-    relative_path = os.path.relpath(path, start=index_root)
-    relative_path = f"{os.path.dirname(relative_path)}/"
+    relative_dir = os.path.dirname(os.path.relpath(path, start=index_root)).replace(
+        os.sep, "/"
+    )
+    relative_path = f"{relative_dir}/" if relative_dir else ""
     return ssite.hentry.extract_hentry(relative_path, path_date, doc)
 
 
@@ -82,6 +88,10 @@ def summaries_from_paths(site_root, index_root, paths):
     for path, path_date in paths:
         summary = summary_from_path(site_root, index_root, path, path_date)
         if summary is not None:
+            if summary.name and not summary.summary:
+                logger.warning(
+                    "Entry %s has no e-summary or p-summary.", summary.path
+                )
             yield summary
 
 
@@ -169,26 +179,42 @@ def main(args):
 
     # TODO: allow working directories other than site root
     site_root = os.getcwd()
+    try:
+        Path(os.path.abspath(indexed_dir)).relative_to(Path(os.path.abspath(site_root)))
+    except ValueError:
+        logger.error(
+            "indexed_dir %s must be inside current working directory (site root) %s.",
+            indexed_dir,
+            site_root,
+        )
+        sys.exit(1)
 
     blog_paths = ssite.blog.find_paths(indexed_dir)
     entries = [
         entry for entry in summaries_from_paths(site_root, indexed_dir, blog_paths)
     ]
 
-    # Sort the entries by date.
+    if not entries:
+        logger.error(
+            "No blog entries found in %s; leaving %s unchanged.",
+            indexed_dir,
+            index_path,
+        )
+        sys.exit(1)
+
+    # Sort the entries by date, tie-breaking by path for deterministic order.
     # I reverse it because I want most-recent posts to appear first.
-    entries.sort(key=lambda entry: entry.published, reverse=True)
+    entries.sort(key=lambda entry: (entry.published, entry.path), reverse=True)
 
     with open(template_path, "r", encoding="utf-8") as ft:
         jinja_template = jinja2.Template(ft.read())
 
     # Update the index file by replacing the <!--START/END INDEX--> region.
-    with open(index_path, "r+", encoding="utf-8") as index_file:
+    with open(index_path, "r", encoding="utf-8") as index_file:
         original_content = index_file.read()
-        new_index = jinja_template.render(entries=entries) + "\n"
-        new_content = replace_region(original_content, "INDEX", new_index)
-        index_file.seek(0)
-        index_file.truncate(0)  # Delete existing contents.
+    new_index = jinja_template.render(entries=entries) + "\n"
+    new_content = replace_region(original_content, "INDEX", new_index)
+    with open(index_path, "w", encoding="utf-8", newline="\n") as index_file:
         index_file.write(new_content)
 
 
@@ -204,8 +230,14 @@ def add_cli_args(parser):
         "-t",
         "--template",
         help=(
-            "path to index body template. Default is index.jinja2.html, "
+            "path to index body template. Default is index.html.jinja2, "
             "relative to the indexed directory."
         ),
     )
-    parser.add_argument("indexed_dir", help="path to root of a directory to be indexed")
+    parser.add_argument(
+        "indexed_dir",
+        help=(
+            "path to root of a directory to be indexed "
+            "(must be inside the current working directory, which is used as site root)"
+        ),
+    )

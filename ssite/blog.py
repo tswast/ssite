@@ -18,6 +18,7 @@ import collections
 import datetime
 import os
 import os.path
+from pathlib import Path
 import re
 
 
@@ -42,13 +43,20 @@ def calculate_absolute_url(prefix, site_root_path, content_path, target_path):
     if "://" in target_path:
         return target_path
 
+    if prefix and not prefix.endswith("/"):
+        prefix = f"{prefix}/"
+
     # Already site-relative?
     if target_path.startswith("/"):
         return f"{prefix}{target_path[1:]}"
 
     fs_target_path = os.path.join(os.path.dirname(content_path), target_path)
-    relative_path = os.path.relpath(fs_target_path, start=site_root_path)
-    if target_path.endswith("/"):
+    relative_path = os.path.relpath(fs_target_path, start=site_root_path).replace(
+        os.sep, "/"
+    )
+    if relative_path == ".":
+        relative_path = ""
+    if relative_path and target_path.endswith("/"):
         relative_path += "/"
     return f"{prefix}{relative_path}"
 
@@ -65,8 +73,9 @@ def find_paths(indexed_dir):
 def flatten_dir(initial_path):
     """Return a flattened list of files in ``initial_path`` directory.
 
-    Output paths are relative to ``initial_path``.
+    Output paths are POSIX-style paths relative to ``initial_path``.
     """
+    base_path = Path(initial_path)
 
     for root, dirs, files in os.walk(initial_path):
         # We can modify "dirs" in-place to skip paths that don't
@@ -79,9 +88,11 @@ def flatten_dir(initial_path):
             if ignored_dir in dirs_set:
                 dirs.remove(ignored_dir)
 
+        dirs.sort()
+        files.sort()
+
         for file_path in files:
-            relative_root = root[len(initial_path) + 1 :]
-            yield os.path.join(relative_root, file_path)
+            yield Path(root, file_path).relative_to(base_path).as_posix()
 
 
 def blogfiles(filepaths):
