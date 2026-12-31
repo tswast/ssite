@@ -83,6 +83,22 @@ def test_replace_header_missing_title_raises(tmp_path):
         )
 
 
+def test_replace_header_accepts_indented_title(tmp_path):
+    page = tmp_path / "blog" / "post" / "index.html"
+    page.parent.mkdir(parents=True)
+    page.write_text(
+        "<!DOCTYPE html>\n<head>\n  <meta charset=\"utf-8\">\n"
+        "  <title>Indented Title</title>\n</head>\n<body>Body</body>\n",
+        encoding="utf-8",
+    )
+
+    got = ssite.header.replace_header(
+        str(page), "https://example.com/", str(tmp_path), TEMPLATE
+    )
+    assert '<link rel="canonical" href="https://example.com/blog/post/">' in got
+    assert "\n  <title>Indented Title</title>\n</head>\n<body>Body</body>\n" in got
+
+
 def test_header_main_writes_lf_and_aborts_batch_on_error(tmp_path):
     template_path = tmp_path / "header.jinja2"
     template_path.write_text(
@@ -138,6 +154,10 @@ def test_header_main_accepts_directory_and_skips_ignored_dirs(tmp_path):
     venv_html = tmp_path / ".venv" / "ignored.html"
     venv_html.parent.mkdir(parents=True)
     venv_html.write_text("NO TITLE HERE\n", encoding="utf-8")
+    jinja_template = tmp_path / "note.jinja2.html"
+    jinja_template.write_text("OLD-TEMPLATE\n<title>{{ title }}</title>\n", encoding="utf-8")
+    j2_template = tmp_path / "article.j2.htm"
+    j2_template.write_text("OLD-J2\n<title>{{ title }}</title>\n", encoding="utf-8")
 
     args = argparse.Namespace(
         site="https://example.com/",
@@ -156,6 +176,14 @@ def test_header_main_accepts_directory_and_skips_ignored_dirs(tmp_path):
         in nested.read_text(encoding="utf-8")
     )
     assert venv_html.read_text(encoding="utf-8") == "NO TITLE HERE\n"
+    assert (
+        jinja_template.read_text(encoding="utf-8")
+        == "OLD-TEMPLATE\n<title>{{ title }}</title>\n"
+    )
+    assert (
+        j2_template.read_text(encoding="utf-8")
+        == "OLD-J2\n<title>{{ title }}</title>\n"
+    )
 
 
 def test_header_main_git_changed_only_updates_modified_and_untracked(tmp_path):

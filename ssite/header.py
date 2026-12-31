@@ -32,6 +32,14 @@ import jinja2
 logger = logging.getLogger(__name__)
 
 _IGNORED_DIRS = {".bzr", ".dat", ".hg", ".git", ".svn", ".venv", "venv", "node_modules"}
+_TEMPLATE_SUFFIXES = (
+    ".jinja2.html",
+    ".jinja2.htm",
+    ".jinja.html",
+    ".jinja.htm",
+    ".j2.html",
+    ".j2.htm",
+)
 
 
 def _collect_content_paths(content_paths):
@@ -42,7 +50,10 @@ def _collect_content_paths(content_paths):
             for root, dirs, files in os.walk(raw_path):
                 dirs[:] = sorted(d for d in dirs if d not in _IGNORED_DIRS)
                 for filename in sorted(files):
-                    if filename.lower().endswith((".html", ".htm")):
+                    lower = filename.lower()
+                    if lower.endswith((".html", ".htm")) and not lower.endswith(
+                        _TEMPLATE_SUFFIXES
+                    ):
                         full = os.path.join(root, filename)
                         key = os.path.normcase(os.path.abspath(full))
                         if key not in seen:
@@ -136,7 +147,7 @@ def replace_header(content_path, site, site_root, header_template):
         content = in_file.read()
     header_lines = []
     output_lines = []
-    end_prog = re.compile("<title>")
+    end_prog = re.compile(r"^\s*<title>")
     header_ended = False
 
     for line in content.split("\n"):

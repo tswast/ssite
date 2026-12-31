@@ -105,8 +105,75 @@ def test_blogfiles():
             "image.png",
             "https://example.com/blog/entry/image.png",
         ),
+        (
+            "https://example.com/",
+            "/my/site/",
+            "/my/site/blog/entry/",
+            "data:image/png;base64,abc",
+            "data:image/png;base64,abc",
+        ),
+        (
+            "https://example.com/",
+            "/my/site/",
+            "/my/site/blog/entry/",
+            "mailto:user@example.com",
+            "mailto:user@example.com",
+        ),
+        (
+            "https://example.com/",
+            "/my/site/",
+            "/my/site/blog/entry/",
+            "//cdn.example.com/img.png",
+            "//cdn.example.com/img.png",
+        ),
     ],
 )
 def test_calculate_absolute_url(prefix, root, content_path, path, expected):
     got = ssite.blog.calculate_absolute_url(prefix, root, content_path, path)
+    assert got == expected
+
+
+@pytest.mark.parametrize(
+    "target,expected",
+    [
+        ("https://example.com/a.png", True),
+        ("http://example.com/a.png", True),
+        ("data:image/png;base64,abc", True),
+        ("mailto:user@example.com", True),
+        ("file:///etc/passwd", True),
+        ("//cdn.example.com/a.png", True),
+        ("", False),
+        ("   ", False),
+        ("image.png", False),
+        ("/images/a.png", False),
+        ("#section", False),
+        ("C:/Users/author/img.png", False),
+    ],
+)
+def test_is_external_or_scheme_url(target, expected):
+    assert ssite.blog.is_external_or_scheme_url(target) is expected
+
+
+@pytest.mark.parametrize(
+    "target_path,expected",
+    [
+        ("https://example.com/img.png", None),
+        ("data:image/png;base64,abc", None),
+        ("file:///etc/passwd", None),
+        ("//cdn.example.com/img.png", None),
+        ("#top", None),
+        ("?v=1", None),
+        ("", None),
+        ("   ", None),
+        ("img.png#center", os.path.join("/my/site/blog/entry", "img.png")),
+        ("img.png?v=1", os.path.join("/my/site/blog/entry", "img.png")),
+        ("my%20img.png", os.path.join("/my/site/blog/entry", "my img.png")),
+        ("/images/pic.png", os.path.join("/my/site", "images/pic.png")),
+        ("/%2Fetc/passwd", os.path.join("/my/site", "etc/passwd")),
+    ],
+)
+def test_calculate_filepath(target_path, expected):
+    got = ssite.blog.calculate_filepath(
+        "/my/site", "/my/site/blog/entry/index.html", target_path
+    )
     assert got == expected

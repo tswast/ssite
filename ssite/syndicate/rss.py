@@ -161,19 +161,22 @@ def syndicate_images(soup, syndication_url, output_dir, site_root, content_path)
 
 def replace_urls_with_absolute(soup, prefix, root, content_path):
     for link in soup.find_all("a"):
-        link["href"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, link["href"]
-        )
+        if link.has_attr("href"):
+            link["href"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, link["href"]
+            )
 
     # TODO: What to do for video embeds?
     for source in soup.find_all("source"):
-        source["src"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, source["src"]
-        )
+        if source.has_attr("src"):
+            source["src"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, source["src"]
+            )
     for video in soup.find_all("video"):
-        video["poster"] = ssite.blog.calculate_absolute_url(
-            prefix, root, content_path, video["poster"]
-        )
+        if video.has_attr("poster"):
+            video["poster"] = ssite.blog.calculate_absolute_url(
+                prefix, root, content_path, video["poster"]
+            )
 
 
 def summary_from_path(

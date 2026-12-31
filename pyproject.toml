@@ -27,6 +27,7 @@ classifiers = [
 dependencies = [
     "beautifulsoup4",
     "Jinja2",
+    "markdown-it-py",
     "MarkupSafe",
     "python-dateutil",
     "tzdata",

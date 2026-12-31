@@ -42,9 +42,24 @@ def test_cli_help_exits_zero(capsys):
         ssite.cli.main(["--help"])
     assert excinfo.value.code == 0
     captured = capsys.readouterr()
+    assert "article" in captured.out
     assert "index" in captured.out
     assert "header" in captured.out
     assert "syndicate" in captured.out
+
+
+def test_cli_article_help_exits_zero(capsys):
+    with pytest.raises(SystemExit) as excinfo:
+        ssite.cli.main(["article", "--help"])
+    assert excinfo.value.code == 0
+    out = capsys.readouterr().out
+    assert "--blog-dir" in out
+    assert "--published-date" in out
+    assert "--published-timezone" in out
+    assert "--vault-root" in out
+    assert "--source-root" in out
+    assert "--template" in out
+    assert "--force" in out
 
 
 def test_cli_version_prints_version(capsys):
