@@ -117,3 +117,59 @@ def test_rss_extract_summary_posix_trailing_slash(monkeypatch):
     assert entry.published == datetime.datetime(
         2016, 5, 5, tzinfo=ZoneInfo("America/Los_Angeles")
     )
+
+
+def test_rss_syndicate_images_photo_attributes_and_missing_src(tmp_path, monkeypatch):
+    monkeypatch.delitem(sys.modules, "ssite.syndicate.rss", raising=False)
+    pil_stub = types.ModuleType("PIL")
+    pil_stub.Image = types.SimpleNamespace()
+    pil_stub.ImageSequence = types.SimpleNamespace()
+    monkeypatch.setitem(sys.modules, "PIL", pil_stub)
+
+    import bs4
+    import ssite.syndicate.rss as rss
+
+    post_dir = tmp_path / "2020" / "05" / "05" / "art"
+    post_dir.mkdir(parents=True)
+    (post_dir / "art.png").write_bytes(b"pixel-art-bytes")
+    (post_dir / "thumb.png").write_bytes(b"thumbnail-bytes")
+    output_dir = tmp_path / "syndicate"
+
+    resize_calls = []
+
+    def fake_resize(original_path, resized_path, resize_width=600, is_pixel_art=True):
+        resize_calls.append((original_path, is_pixel_art))
+        return (600, 600)
+
+    monkeypatch.setattr(rss, "resize_image", fake_resize)
+
+    soup = bs4.BeautifulSoup(
+        '<article class="h-entry">'
+        '<img class="u-pixel-art" src="art.png">'
+        '<img class="thumbnail" src="thumb.png">'
+        '<img alt="missing src">'
+        '<img src="   ">'
+        "</article>",
+        "html.parser",
+    )
+
+    rss.syndicate_images(
+        soup,
+        "https://syndicate.example/",
+        str(output_dir),
+        str(tmp_path),
+        str(post_dir / "index.html"),
+    )
+
+    assert len(resize_calls) == 1
+    assert resize_calls[0][0].endswith("art.png")
+    assert resize_calls[0][1] is True
+
+    imgs = soup.find_all("img")
+    assert imgs[0]["src"].startswith("https://syndicate.example/images/sha256-")
+    assert imgs[0]["src"].endswith("/resized-600px.png")
+    assert imgs[0]["width"] == "600"
+    assert imgs[0]["height"] == "600"
+    assert imgs[1]["src"].endswith("/original.png")
+    assert not imgs[2].has_attr("src")
+    assert imgs[3]["src"] == "   "
