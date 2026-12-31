@@ -20,27 +20,44 @@ import os
 import os.path
 from pathlib import Path
 import re
+import urllib.parse
 
 
 BlogPath = collections.namedtuple("BlogPath", ["path", "published"])
 
 
+def is_external_or_scheme_url(target_path: str) -> bool:
+    """Return True if ``target_path`` is a protocol-relative or URI-scheme URL."""
+    raw = target_path.strip()
+    if not raw:
+        return False
+    if raw.startswith("//"):
+        return True
+    parsed = urllib.parse.urlsplit(raw)
+    return bool(parsed.netloc) or len(parsed.scheme) > 1
+
+
 def calculate_filepath(site_root_path, content_path, target_path):
-    # Already absolute?
-    if "://" in target_path:
+    raw = target_path.strip()
+    if not raw or is_external_or_scheme_url(raw):
+        return None
+
+    parsed = urllib.parse.urlsplit(raw)
+    decoded_path = urllib.parse.unquote(parsed.path)
+    if not decoded_path:
         return None
 
     # Site-relative?
-    if target_path.startswith("/"):
-        return os.path.join(site_root_path, target_path[1:])
+    if decoded_path.startswith("/"):
+        return os.path.join(site_root_path, decoded_path.lstrip("/"))
 
     # Content-relative?
-    return os.path.join(os.path.dirname(content_path), target_path)
+    return os.path.join(os.path.dirname(content_path), decoded_path)
 
 
 def calculate_absolute_url(prefix, site_root_path, content_path, target_path):
-    # Already absolute?
-    if "://" in target_path:
+    # Already absolute, scheme-bearing (data:, mailto:, etc.), or protocol-relative?
+    if is_external_or_scheme_url(target_path):
         return target_path
 
     if prefix and not prefix.endswith("/"):

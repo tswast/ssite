@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  {% if summary_text %}<meta name="description" content="{{ summary_text }}">{% endif %}
+</head>
+<body>
+  <article class="h-entry">
+    <h1 class="p-name">{{ title }}</h1>
+    <time class="dt-published" datetime="{{ published.isoformat() }}">{{ published.strftime("%Y-%m-%d") }}</time>
+    <div class="e-content">
+{{ content }}
+    </div>
+  </article>
+</body>
+</html>

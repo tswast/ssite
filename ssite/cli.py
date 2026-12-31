@@ -18,6 +18,7 @@ import argparse
 import logging
 
 import ssite
+from . import article
 from . import clean
 from . import header
 from . import index
@@ -53,6 +54,9 @@ def main(argv=None):
     note_parser = subparsers.add_parser("note", help=_module_help(note))
     note.add_cli_args(note_parser)
 
+    article_parser = subparsers.add_parser("article", help=_module_help(article))
+    article.add_cli_args(article_parser)
+
     rmblock_parser = subparsers.add_parser("beta_rmblock", help=_module_help(rmblock))
     rmblock.add_cli_args(rmblock_parser)
 
@@ -71,6 +75,8 @@ def main(argv=None):
         index.main(args)
     elif args.command == "note":
         note.main(args)
+    elif args.command == "article":
+        article.main(args)
     elif args.command == "header":
         header.main(args)
     elif args.command == "syndicate":
