@@ -58,6 +58,7 @@ def test_extract_summary_returns_summary():
         content="Some beginning text.",
         summary=None,
         photos=(),
+        content_text="Some beginning text.",
     )
 
 
@@ -294,3 +295,209 @@ def test_index_main_warns_when_titled_entry_has_no_summary(
     assert "2020/05/01/no-summary/ has no e-summary or p-summary." in caplog.text
     assert "2020/05/02/with-summary/" not in caplog.text
     assert "2020/05/03/note/" not in caplog.text
+
+
+def test_index_main_html_autoescapes_attributes_and_renders_markup(
+    tmp_path, monkeypatch
+):
+    blog_dir = tmp_path / "blog"
+    post_html = blog_dir / "2020" / "05" / "02" / "article" / "index.html"
+    post_plain = blog_dir / "2020" / "05" / "01" / "note" / "index.html"
+    for p in (post_html, post_plain):
+        p.parent.mkdir(parents=True)
+
+    post_html.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<h1 class="p-name">A &amp; "B" &lt;tag&gt;</h1>'
+        '<a class="p-author h-card" href="../../about.html">'
+        '<img class="u-photo u-pixel-art" src="avatar.png" alt=\'Say "hi"\'>'
+        'Tim &amp; "Co"</a>'
+        '<p class="p-summary"><em>Summary</em> &amp; more</p>'
+        '<div class="e-content"><p>Body with <a href="ref.html">"quotes"</a> &amp; &lt;b&gt;.</p>'
+        '<img class="u-photo" src="pic.png" alt=\'Alt "quote" &amp; <tag>\'></div>'
+        "</article>\n",
+        encoding="utf-8",
+    )
+    post_plain.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<div class="p-content">AT&amp;T &lt;3 "plain"</div>'
+        "</article>\n",
+        encoding="utf-8",
+    )
+
+    index_path = blog_dir / "index.html"
+    index_path.write_text(
+        "<!DOCTYPE html>\n<!--START INDEX-->\n<!--END INDEX-->\n",
+        encoding="utf-8",
+    )
+    (blog_dir / "index.html.jinja2").write_text(
+        "{% for e in entries %}"
+        '<div data-title="{{ e.name or \'\' }}" '
+        'data-author="{{ e.author.name if e.author else \'\' }}" '
+        'data-author-url="{{ e.author.url if e.author else \'\' }}" '
+        'data-author-photo="{{ e.author.photo.src if e.author and e.author.photo else \'\' }}" '
+        'title="{{ e.content_text }}">'
+        "{% for p in e.photos %}<img src=\"{{ p.src }}\" alt=\"{{ p.alt }}\">{% endfor %}"
+        "<summary>{{ e.summary or '' }}</summary>"
+        "<body-content>{{ e.content }}</body-content>"
+        "</div>\n"
+        "{% endfor %}",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(indexed_dir="blog", index=None, template=None)
+    ssite.index.main(args)
+
+    rendered = index_path.read_text(encoding="utf-8")
+    # Plain-text attributes and names are HTML-escaped.
+    assert 'data-title="A &amp; &#34;B&#34; &lt;tag&gt;"' in rendered
+    assert 'data-author="Tim &amp; &#34;Co&#34;"' in rendered
+    assert 'data-author-url="/blog/2020/05/about.html"' in rendered
+    assert 'data-author-photo="/blog/2020/05/02/article/avatar.png"' in rendered
+    assert 'title="Body with &#34;quotes&#34; &amp; &lt;b&gt;."' in rendered
+    assert 'alt="Alt &#34;quote&#34; &amp; &lt;tag&gt;"' in rendered
+    # e-content and p-summary render as HTML.
+    assert "<summary><em>Summary</em> &amp; more</summary>" in rendered
+    assert (
+        '<body-content><p>Body with <a href="/blog/2020/05/02/article/ref.html">"quotes"</a> &amp; &lt;b&gt;.</p>'
+        in rendered
+    )
+    # p-content is escaped once (not double-escaped) and never leaks raw <3.
+    assert "<body-content>AT&amp;T &lt;3 &quot;plain&quot;</body-content>" in rendered
+
+
+def test_index_main_non_html_target_preserves_plain_str_xml_escaping(
+    tmp_path, monkeypatch
+):
+    blog_dir = tmp_path / "blog"
+    post = blog_dir / "2020" / "05" / "01" / "post" / "index.html"
+    post.parent.mkdir(parents=True)
+    post.write_text(
+        '<!DOCTYPE html><article class="h-entry">'
+        '<h1 class="p-name">XML Post</h1>'
+        '<div class="e-content"><p>Hello <b>world</b></p></div>'
+        "</article>\n",
+        encoding="utf-8",
+    )
+
+    xml_path = blog_dir / "feed.xml"
+    xml_path.write_text(
+        "<feed>\n<!--START INDEX-->\n<!--END INDEX-->\n</feed>\n",
+        encoding="utf-8",
+    )
+    template_path = blog_dir / "feed.xml.jinja2"
+    template_path.write_text(
+        "{% for e in entries %}<content>{{ e.content | e }}</content>{% endfor %}",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(
+        indexed_dir="blog", index=str(xml_path), template=str(template_path)
+    )
+    ssite.index.main(args)
+
+    rendered = xml_path.read_text(encoding="utf-8")
+    assert "<content>&lt;p&gt;Hello &lt;b&gt;world&lt;/b&gt;&lt;/p&gt;</content>" in rendered
+
+
+def test_index_main_mixed_photo_tile_feed(tmp_path, monkeypatch):
+    blog_dir = tmp_path / "blog"
+    posts = {
+        "2020/05/05/article/index.html": (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<h1 class="p-name">Long Article</h1>'
+            '<p class="p-summary">Article summary.</p>'
+            '<div class="e-content"><p>Article body</p>'
+            '<img class="u-photo" src="diagram.png" alt="Diagram"></div>'
+            "</article>\n"
+        ),
+        "2020/05/04/text-note/index.html": (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<div class="e-content"><p>Text only note</p></div>'
+            "</article>\n"
+        ),
+        "2020/05/03/img-only/index.html": (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<div class="e-content"><img class="u-photo u-pixel-art" src="sprite.png" alt="Sprite"></div>'
+            "</article>\n"
+        ),
+        "2020/05/02/single-photo/index.html": (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<a class="p-author h-card" href="/">Tim Swena</a>'
+            '<figure><img id="art1" class="u-photo" src="one.png" alt="One"></figure>'
+            '<div class="e-content"><p>Single photo caption</p></div>'
+            "</article>\n"
+        ),
+        "2020/05/01/multi-photo/index.html": (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<div class="e-content"><p>Two photos</p>'
+            '<img id="a" class="u-photo" src="a.png" alt="A">'
+            '<img id="b" class="u-photo" src="b.png" alt="B"></div>'
+            "</article>\n"
+        ),
+    }
+    for rel_path, body in posts.items():
+        target = blog_dir / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+
+    index_path = blog_dir / "index.html"
+    index_path.write_text(
+        "<!DOCTYPE html>\n<!--START INDEX-->\n<!--END INDEX-->\n",
+        encoding="utf-8",
+    )
+    (blog_dir / "index.html.jinja2").write_text(
+        "{% for e in entries %}"
+        "{% if not e.name and e.photos %}"
+        "{% for p in e.photos %}"
+        '<a class="tile" href="{{ e.path }}{% if p.id %}#{{ p.id }}{% endif %}" '
+        'title="{{ e.content_text | truncate(200) if e.content_text else \'no-text\' }}">'
+        '<img src="{{ p.src }}" alt="{{ p.alt }}"></a>\n'
+        "{% endfor %}"
+        "{% else %}"
+        '<article class="full">{{ e.name or e.content_text }}</article>\n'
+        "{% endif %}"
+        "{% endfor %}",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(indexed_dir="blog", index=None, template=None)
+    ssite.index.main(args)
+
+    rendered = index_path.read_text(encoding="utf-8")
+    assert '<article class="full">Long Article</article>' in rendered
+    assert '<article class="full">Text only note</article>' in rendered
+    assert '<a class="tile" href="2020/05/03/img-only/" title="no-text">' in rendered
+    assert (
+        '<a class="tile" href="2020/05/02/single-photo/#art1" title="Single photo caption">'
+        in rendered
+    )
+    assert '<a class="tile" href="2020/05/01/multi-photo/#a" title="Two photos">' in rendered
+    assert '<a class="tile" href="2020/05/01/multi-photo/#b" title="Two photos">' in rendered
+
+
+def test_extract_hentry_returns_plain_str_not_markup():
+    import markupsafe
+
+    entry = ssite.index.extract_summary(
+        "site-root",
+        "site-root/blog-root",
+        "site-root/blog-root/2016/05/05/note/index.html",
+        datetime.datetime(2016, 5, 5),
+        (
+            '<!DOCTYPE html><article class="h-entry">'
+            '<h1 class="p-name">Title</h1>'
+            '<p class="p-summary"><em>Summary</em></p>'
+            '<div class="e-content"><p>Body</p></div>'
+            "</article>"
+        ),
+    )
+    assert type(entry.content) is str
+    assert type(entry.summary) is str
+    assert not isinstance(entry.content, markupsafe.Markup)
+    assert not isinstance(entry.summary, markupsafe.Markup)
+    assert str(markupsafe.escape(entry.content)) == "&lt;p&gt;Body&lt;/p&gt;"
+    assert str(markupsafe.escape(entry.summary)) == "&lt;em&gt;Summary&lt;/em&gt;"

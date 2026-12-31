@@ -44,6 +44,24 @@ ssite.
 `ssite index INDEXED_DIR` generates an index file for a collection of
 timestamped HTML documents (run from the site root directory).
 
+Index templates receive `entries`, a reverse-chronological list of frozen
+`HEntry` dataclasses with fields:
+
+* `name` (`str | None`): post title from `p-name` (omitted when untitled)
+* `published` (`datetime.datetime`): timezone-aware publication timestamp
+* `path` (`str`): relative path to the post directory
+* `content` (`str`): post body HTML from `e-content` or escaped `p-content`
+* `summary` (`str | None`): summary HTML from `e-summary` / `p-summary`
+* `content_text` (`str`): normalized plain text extracted from content (`""` when empty)
+* `author` (`Author | None`): extracted `p-author` / `h-card` metadata with `name`, `url`, and `photo` (`Photo | None`)
+* `photos` (`tuple[Photo, ...]`): extracted `u-photo` entries with `id`, `src`, `alt`, `is_pixel_art`, `is_thumbnail`, `is_in_content`, `width`, and `height`
+
+For `.html` and `.htm` index outputs, `ssite index` enables Jinja2 HTML
+autoescaping while marking `entry.content` and `entry.summary` as safe HTML at
+render time. Templates that build raw HTML inside ad-hoc `{% set %}` variables
+must apply `|safe` when outputting those variables. For non-HTML outputs,
+autoescaping stays disabled and `content` / `summary` remain plain `str`.
+
 `ssite header [--git-changed] SITE SITE_ROOT TEMPLATE_PATH CONTENT_PATH...`
 replaces the header before `<title>` while preserving or computing
 `<link rel="canonical">`. `CONTENT_PATH` accepts HTML files or directories

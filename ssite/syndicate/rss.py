@@ -90,7 +90,11 @@ def syndicate_images(soup, syndication_url, output_dir, site_root, content_path)
     """
     for img in soup.find_all("img"):
         img_props = ssite.hentry.photo_template(img)
-        local_path = ssite.blog.calculate_filepath(site_root, content_path, img["src"])
+        if img_props is None:
+            continue
+        local_path = ssite.blog.calculate_filepath(
+            site_root, content_path, img_props.src
+        )
 
         # Image source is already absolute.
         if local_path is None:
@@ -124,7 +128,7 @@ def syndicate_images(soup, syndication_url, output_dir, site_root, content_path)
             # TODO: what other image formats should we resize?
             extension in (".png", ".gif", ".jpg", ".jpeg")
             # Keep thumbnails at their original resolution.
-            and not img_props["is_thumbnail"]
+            and not img_props.is_thumbnail
         ):
             destination_resized = os.path.join(
                 destination_dir, "resized-600px{}".format(extension)
@@ -134,7 +138,7 @@ def syndicate_images(soup, syndication_url, output_dir, site_root, content_path)
                 width, height = resize_image(
                     local_path,
                     destination_resized,
-                    is_pixel_art=img_props["is_pixel_art"],
+                    is_pixel_art=img_props.is_pixel_art,
                 )
             else:
                 # Already resized, grab the image size.

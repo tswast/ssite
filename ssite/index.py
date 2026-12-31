@@ -26,6 +26,7 @@ text. The title element of the HTML document is used as the the title of the
 post.
 """
 
+import dataclasses
 import logging
 import os
 import os.path
@@ -34,6 +35,7 @@ import sys
 
 import bs4
 import jinja2
+from markupsafe import Markup
 
 import ssite.blog
 import ssite.hentry
@@ -206,13 +208,29 @@ def main(args):
     # I reverse it because I want most-recent posts to appear first.
     entries.sort(key=lambda entry: (entry.published, entry.path), reverse=True)
 
+    is_html = os.path.splitext(index_path)[1].lower() in (".html", ".htm")
     with open(template_path, "r", encoding="utf-8") as ft:
-        jinja_template = jinja2.Template(ft.read())
+        if is_html:
+            jinja_template = jinja2.Environment(autoescape=True).from_string(ft.read())
+        else:
+            jinja_template = jinja2.Template(ft.read())
+
+    if is_html:
+        render_entries = [
+            dataclasses.replace(
+                entry,
+                content=Markup(entry.content),
+                summary=Markup(entry.summary) if entry.summary is not None else None,
+            )
+            for entry in entries
+        ]
+    else:
+        render_entries = entries
 
     # Update the index file by replacing the <!--START/END INDEX--> region.
     with open(index_path, "r", encoding="utf-8") as index_file:
         original_content = index_file.read()
-    new_index = jinja_template.render(entries=entries) + "\n"
+    new_index = jinja_template.render(entries=render_entries) + "\n"
     new_content = replace_region(original_content, "INDEX", new_index)
     with open(index_path, "w", encoding="utf-8", newline="\n") as index_file:
         index_file.write(new_content)
